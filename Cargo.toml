@@ -1,0 +1,20 @@
+[package]
+name = "ems"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0.95"
+axum = { version = "0.8.1", features = ["macros"] } 
+axum-test = "17.0.0"
+clap = { version = "4.5.27", features = ["derive"] }
+clap-verbosity-flag = "3.0.2"
+sea-orm = { version = "1.1.1", features = ["runtime-tokio-rustls", "sqlx-postgres", "macros"]}
+sea-orm-migration = "1.1.4"
+serde = { version = "1.0.217", features = ["derive"] }
+serde_json = "1.0.137"
+tokio = { version = "1.43.0", features = ["full"] }
+tracing = "0.1.41"
+tracing-log = "0.2.0"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
+uuid = { version = "1.12.1", features = ["v4"] }
