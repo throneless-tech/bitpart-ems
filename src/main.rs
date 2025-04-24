@@ -17,6 +17,13 @@ use clap_verbosity_flag::Verbosity;
 
 use db::entities::{prelude::*, *};
 
+use figment::{
+    Figment,
+    providers::{Env, Serialized},
+};
+use figment_file_provider_adapter::FileAdapter;
+
+
 use sea_orm::{ActiveModelTrait, ActiveValue::{self, Set}, ColumnTrait, Database, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QuerySelect};
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +36,7 @@ use uuid;
 mod utils;
 
 /// the External Memory Service
-#[derive(Debug, Parser)]
+#[derive(Debug, Parser, Serialize, Deserialize)]
 #[command(version, about, long_about = None)]
 struct CliArgs {
     /// set the verbosity of logging 
@@ -493,7 +500,11 @@ mod test_ems {
 
 #[tokio::main]
 async fn main() {
-    let server = CliArgs::parse();
+    let server: CliArgs = Figment::new()
+        .merge(Serialized::defaults(CliArgs::parse()))
+        .merge(FileAdapter::wrap(Env::prefixed("EMS_")))
+        .extract()
+        .unwrap();
 
     // logging 
     tracing_subscriber::fmt().with_max_level(server.verbose.log_level_filter().as_trace()).init();   
