@@ -428,7 +428,7 @@ mod test_ems {
             .await;
 
         response.assert_status_ok();
-        println!("GET eSIM RESPONSE *** {:?}", response);
+        // println!("GET eSIM RESPONSE *** {:?}", response);
         let esim_res: esim::Model = response.json();
         assert_eq!(esim_res.provider, "Super eSIM provider");
     }
@@ -493,7 +493,7 @@ mod test_ems {
             }))
             .await;
 
-        println!("RESPONSE IN GET VPNS**** {:?}", response);
+        // println!("RESPONSE IN GET VPNS**** {:?}", response);
         response.assert_status_ok();
     }
 }
