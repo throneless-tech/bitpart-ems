@@ -109,11 +109,6 @@ enum EmsData {
     GetProviders
 }
 
-// #[derive(Debug, Deserialize, Serialize)]
-// enum EmsPayload {
-//     Preference((String, String)), // for the get/set global preference method 
-// }
-
 pub struct EmsError (
     anyhow::Error
 );
@@ -147,9 +142,7 @@ async fn handler(State(state): State<EmsState>, Json(body): Json<EmsBody>) -> Re
        EmsData::GetProviders => Ok(get_providers(&body.client, &state.db).await?.into_response())
     }
 }
-/**
- * this is for uploading VPN tokens 
- */
+
 #[axum::debug_handler]
 pub async fn vpn_uploader(
     State(state): State<EmsState>, 
@@ -182,9 +175,7 @@ pub async fn vpn_uploader(
     Ok((StatusCode::CREATED, Json(res)))
 }
 
-/**
- * for uploading eSim tokens, see above for VPN tokens 
- */
+
 pub async fn esim_uploader(
     State(state): State<EmsState>, 
     Json(body): Json<EsimBody>
@@ -217,14 +208,6 @@ pub async fn esim_uploader(
     Ok((StatusCode::CREATED, Json(res)))
 }
 
-/**
- * for returning vpn token
- * triggered by csml flow,
- * function needs to know:
- *  bot id
- *  number of tokens requested 
- *   
- */
 async fn get_vpn(quantity: u64, client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
     let tokens = VpnToken::find()
         .filter(vpn_token::Column::Used.eq(false))
@@ -238,20 +221,6 @@ async fn get_vpn(quantity: u64, client: &EmsClient, db: &DatabaseConnection) -> 
     Ok((StatusCode::OK, Json(tokens)))
 }
 
-// pseudo code 
-/**
- * this is going to be triggered by a csml flow
- * so this function will receive a csml client, like add_self_to_list 
- * which will always have a bot_id, which we'll use to filter for bot IDs
- * from the token table
- * it just needs to return an unused token to the user
- * this is for the esim flow
- * this function needs to know:
- * - the providers that the user wants 
- * - bot id 
- * this function will return ONE token, randomly selected? 
- *
- * */
 async fn get_esim(provider: String, client: &EmsClient, db: &DatabaseConnection) -> Result<Response, anyhow::Error> {
     let esim = Esim::find()
         .filter(esim::Column::Used.eq(false))
@@ -270,13 +239,6 @@ async fn get_esim(provider: String, client: &EmsClient, db: &DatabaseConnection)
     }
 }
 
-/**
- * triggered by a csml flow
- * will have client that has the bot_id
- * write SQL query here to return, from the eSim table,
- * the list of providers of available eSims of that bot 
- * return that list 
- */
 async fn get_providers(client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
     let providers: Vec<String> = Esim::find()
         .filter(esim::Column::BotId.eq(client.bot_id.to_owned()))
@@ -288,10 +250,6 @@ async fn get_providers(client: &EmsClient, db: &DatabaseConnection) -> Result<im
 
     Ok((StatusCode::OK, Json(providers)))
 }
-
-// async fn set_preference(channel: &str, user: &str, key: &str, value: &str) -> Result<(), anyhow::Error> {
-//     Ok(())
-// }
 
 async fn add_self_to_list(client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
 
