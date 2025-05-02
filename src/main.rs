@@ -399,7 +399,7 @@ mod test_ems {
             }))
             .await;
 
-        println!("RESPONSE IN GETPROVIDERS **** {:?}", response);
+        // println!("RESPONSE IN GETPROVIDERS **** {:?}", response);
         response.assert_status_ok();
     }
 
