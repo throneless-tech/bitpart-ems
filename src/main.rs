@@ -28,7 +28,7 @@ use sea_orm::{ActiveModelTrait, ActiveValue::{self, Set}, ColumnTrait, Database,
 use serde::{Deserialize, Serialize};
 
 use tokio::net::TcpListener;
-use tracing::{debug, error, info, trace, warn};
+use tracing::{debug, info};
 use tracing_log::AsTrace;
 
 use uuid;
@@ -254,7 +254,7 @@ async fn get_providers(client: &EmsClient, db: &DatabaseConnection) -> Result<im
 async fn add_self_to_list(client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
 
     // find the list onto which the user wants to be added
-    if let Some(list) = List::find().filter(list::Column::BotId.eq(client.bot_id.to_owned())).one(db).await? {
+    if let Some(_list) = List::find().filter(list::Column::BotId.eq(client.bot_id.to_owned())).one(db).await? {
                 
     }
 
