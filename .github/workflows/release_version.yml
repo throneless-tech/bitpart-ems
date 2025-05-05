@@ -6,7 +6,7 @@ on:
       - main
 
 env:
-    IMAGE_NAME: bitpart_ems
+    IMAGE_NAME: bitpart-ems
     IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
     REGISTRY_USER: ${{ github.actor }}
     REGISTRY_PASSWORD: ${{ github.token }}
@@ -46,7 +46,7 @@ jobs:
         uses: redhat-actions/buildah-build@v2
         with:
           image: ${{ env.IMAGE_NAME }}
-          tags: ${{ env.REVISION }}
+          tags: ${{ env.REVISION }} latest
           containerfiles: |
             ./Dockerfile
       - name: Push To GHCR
