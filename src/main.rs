@@ -5,12 +5,12 @@ use std::net::SocketAddr;
 use anyhow;
 
 use axum::{
+    Router,
     body::Body,
     extract::{Json, State},
     http::StatusCode,
-    response::{Response, IntoResponse},
+    response::{IntoResponse, Response},
     routing::post,
-    Router,
 };
 use clap::Parser;
 use clap_verbosity_flag::Verbosity;
@@ -23,8 +23,12 @@ use figment::{
 };
 use figment_file_provider_adapter::FileAdapter;
 
-
-use sea_orm::{ActiveModelTrait, ActiveValue::{self, Set}, ColumnTrait, Database, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QuerySelect};
+use sea_orm::{
+    ActiveModelTrait,
+    ActiveValue::{self, Set},
+    ColumnTrait, Database, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    QuerySelect,
+};
 use serde::{Deserialize, Serialize};
 
 use tokio::net::TcpListener;
@@ -39,14 +43,26 @@ mod utils;
 #[derive(Debug, Parser, Serialize, Deserialize)]
 #[command(version, about, long_about = None)]
 struct CliArgs {
-    /// set the verbosity of logging 
+    /// set the verbosity of logging
     #[command(flatten)]
-    verbose: Verbosity, 
-    /// set the address/port to bind to 
+    verbose: Verbosity,
+    /// set the address/port to bind to
     #[arg(short, long)]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    bind: Option<String>,
+    /// database uri
+    #[arg(short, long)]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    db: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Config {
+    /// set the verbosity of logging
+    verbose: Verbosity,
+    /// set the address/port to bind to
     bind: String,
-    /// database uri 
-    #[arg(short, long)]
+    /// database uri
     db: String,
 }
 
@@ -65,14 +81,14 @@ struct EmsBody {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct TokenBody {
-    bot_id: String, 
-    tokens: Vec<TokenUpload>
+    bot_id: String,
+    tokens: Vec<TokenUpload>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct EsimBody {
     bot_id: String,
-    codes: Vec<EsimUpload>
+    codes: Vec<EsimUpload>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -81,14 +97,14 @@ pub struct EsimUpload {
     provider: String,
     code: String,
     iccid: String,
-    smdp_addr: String
+    smdp_addr: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct TokenUpload {
     bot_id: String,
     provider: String,
-    secret: String
+    secret: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -100,18 +116,12 @@ pub struct UploadedRes {
 #[serde(tag = "method_id")]
 enum EmsData {
     AddSelfToList,
-    VpnData {
-        quantity: u64,
-    },
-    EsimData {
-        provider: String
-    },
-    GetProviders
+    VpnData { quantity: u64 },
+    EsimData { provider: String },
+    GetProviders,
 }
 
-pub struct EmsError (
-    anyhow::Error
-);
+pub struct EmsError(anyhow::Error);
 
 #[derive(Clone)]
 pub struct EmsState {
@@ -120,33 +130,48 @@ pub struct EmsState {
 
 impl IntoResponse for EmsError {
     fn into_response(self) -> axum::response::Response {
-        (StatusCode::INTERNAL_SERVER_ERROR, format!("Something went wrong {}", self.0)).into_response()
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Something went wrong {}", self.0),
+        )
+            .into_response()
     }
 }
 
-
-impl <E> From <E> for EmsError where E:Into<anyhow::Error> {
+impl<E> From<E> for EmsError
+where
+    E: Into<anyhow::Error>,
+{
     fn from(err: E) -> Self {
         Self(err.into())
     }
-} 
+}
 
 #[axum::debug_handler]
-async fn handler(State(state): State<EmsState>, Json(body): Json<EmsBody>) -> Result<Response<Body>, EmsError> {
+async fn handler(
+    State(state): State<EmsState>,
+    Json(body): Json<EmsBody>,
+) -> Result<Response<Body>, EmsError> {
     println!("Body: {:?}", body);
     println!("State.db: {:?}", state.db);
     match body.data {
-       EmsData::AddSelfToList => Ok(add_self_to_list(&body.client, &state.db).await?.into_response()),
-       EmsData::EsimData { provider } => Ok(get_esim(provider, &body.client, &state.db).await?),
-       EmsData::VpnData { quantity } => Ok(get_vpn(quantity, &body.client, &state.db).await?.into_response()),
-       EmsData::GetProviders => Ok(get_providers(&body.client, &state.db).await?.into_response())
+        EmsData::AddSelfToList => Ok(add_self_to_list(&body.client, &state.db)
+            .await?
+            .into_response()),
+        EmsData::EsimData { provider } => Ok(get_esim(provider, &body.client, &state.db).await?),
+        EmsData::VpnData { quantity } => Ok(get_vpn(quantity, &body.client, &state.db)
+            .await?
+            .into_response()),
+        EmsData::GetProviders => Ok(get_providers(&body.client, &state.db)
+            .await?
+            .into_response()),
     }
 }
 
 #[axum::debug_handler]
 pub async fn vpn_uploader(
-    State(state): State<EmsState>, 
-    Json(body): Json<TokenBody>
+    State(state): State<EmsState>,
+    Json(body): Json<TokenBody>,
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_tokens = vec![];
 
@@ -168,17 +193,14 @@ pub async fn vpn_uploader(
         VpnToken::insert_many(new_tokens).exec(&state.db).await?;
     }
 
-    let res = UploadedRes {
-        uploaded: count
-    }; 
+    let res = UploadedRes { uploaded: count };
 
     Ok((StatusCode::CREATED, Json(res)))
 }
 
-
 pub async fn esim_uploader(
-    State(state): State<EmsState>, 
-    Json(body): Json<EsimBody>
+    State(state): State<EmsState>,
+    Json(body): Json<EsimBody>,
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_codes = vec![];
 
@@ -201,27 +223,33 @@ pub async fn esim_uploader(
         Esim::insert_many(new_codes).exec(&state.db).await?;
     }
 
-    let res  = UploadedRes {
-        uploaded: count
-    };
+    let res = UploadedRes { uploaded: count };
 
     Ok((StatusCode::CREATED, Json(res)))
 }
 
-async fn get_vpn(quantity: u64, client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
+async fn get_vpn(
+    quantity: u64,
+    client: &EmsClient,
+    db: &DatabaseConnection,
+) -> Result<impl IntoResponse, anyhow::Error> {
     let tokens = VpnToken::find()
         .filter(vpn_token::Column::Used.eq(false))
         .filter(vpn_token::Column::BotId.eq(client.bot_id.to_owned()))
         .paginate(db, quantity)
         .fetch_and_next()
         .await?;
-    
+
     // todo: need to update the returned results as Used.eq(true)
-    // error handling: what to do when there's not enough tokens for the quantity they requested 
+    // error handling: what to do when there's not enough tokens for the quantity they requested
     Ok((StatusCode::OK, Json(tokens)))
 }
 
-async fn get_esim(provider: String, client: &EmsClient, db: &DatabaseConnection) -> Result<Response, anyhow::Error> {
+async fn get_esim(
+    provider: String,
+    client: &EmsClient,
+    db: &DatabaseConnection,
+) -> Result<Response, anyhow::Error> {
     let esim = Esim::find()
         .filter(esim::Column::Used.eq(false))
         .filter(esim::Column::BotId.eq(client.bot_id.to_owned()))
@@ -230,19 +258,23 @@ async fn get_esim(provider: String, client: &EmsClient, db: &DatabaseConnection)
         .await?;
 
     if let Some(esim) = esim {
-            let mut update: esim::ActiveModel = esim.into();
-            update.used = Set(true);
-            let update = update.update(db).await?;
-            Ok((StatusCode::OK, Json(update)).into_response())
+        let mut update: esim::ActiveModel = esim.into();
+        update.used = Set(true);
+        let update = update.update(db).await?;
+        Ok((StatusCode::OK, Json(update)).into_response())
     } else {
         Ok((StatusCode::NOT_FOUND, ()).into_response())
     }
 }
 
-async fn get_providers(client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
+async fn get_providers(
+    client: &EmsClient,
+    db: &DatabaseConnection,
+) -> Result<impl IntoResponse, anyhow::Error> {
     let providers: Vec<String> = Esim::find()
         .filter(esim::Column::BotId.eq(client.bot_id.to_owned()))
-        .select_only().column(esim::Column::Provider)
+        .select_only()
+        .column(esim::Column::Provider)
         .group_by(esim::Column::Provider)
         .into_tuple()
         .all(db)
@@ -251,12 +283,16 @@ async fn get_providers(client: &EmsClient, db: &DatabaseConnection) -> Result<im
     Ok((StatusCode::OK, Json(providers)))
 }
 
-async fn add_self_to_list(client: &EmsClient, db: &DatabaseConnection) -> Result<impl IntoResponse, anyhow::Error> {
-
+async fn add_self_to_list(
+    client: &EmsClient,
+    db: &DatabaseConnection,
+) -> Result<impl IntoResponse, anyhow::Error> {
     // find the list onto which the user wants to be added
-    if let Some(_list) = List::find().filter(list::Column::BotId.eq(client.bot_id.to_owned())).one(db).await? {
-                
-    }
+    if let Some(_list) = List::find()
+        .filter(list::Column::BotId.eq(client.bot_id.to_owned()))
+        .one(db)
+        .await?
+    {}
 
     let model = list::ActiveModel {
         id: ActiveValue::Set(uuid::Uuid::new_v4()),
@@ -273,23 +309,19 @@ async fn add_self_to_list(client: &EmsClient, db: &DatabaseConnection) -> Result
 
 #[cfg(test)]
 mod test_ems {
-    use axum::http::StatusCode;
-    use crate::db::entities::esim;
-    use crate::utils::get_test_server;
-    use crate::esim_uploader;
-    use crate::vpn_uploader;
-    use crate::handler;
     use crate::UploadedRes;
+    use crate::db::entities::esim;
+    use crate::esim_uploader;
+    use crate::handler;
+    use crate::utils::get_test_server;
+    use crate::vpn_uploader;
+    use axum::http::StatusCode;
+    use axum::{Router, routing::post};
     use serde_json::json;
-    use axum::{
-        routing::post,
-        Router
-    };
 
     #[tokio::test]
     async fn it_should_upload_esims() {
-        let app = Router::new()
-            .route("/esim_codes", post(esim_uploader));
+        let app = Router::new().route("/esim_codes", post(esim_uploader));
 
         let server = get_test_server(app).await;
         let response: axum_test::TestResponse = server
@@ -297,7 +329,7 @@ mod test_ems {
             .json(&json!({
                 "bot_id": "Unique Bot Id",
                 "codes": [
-                 { 
+                 {
                     "bot_id": "Unique Bot Id",
                     "provider": "eSIM provider",
                     "code": "activation code",
@@ -391,11 +423,9 @@ mod test_ems {
         assert_eq!(esim_res.provider, "Super eSIM provider");
     }
 
-
     #[tokio::test]
     async fn it_should_upload_vpns() {
-        let app = Router::new()
-            .route("/vpn_tokens", post(vpn_uploader));
+        let app = Router::new().route("/vpn_tokens", post(vpn_uploader));
 
         let server = get_test_server(app).await;
 
@@ -430,8 +460,7 @@ mod test_ems {
     }
     #[tokio::test]
     async fn it_should_get_vpns() {
-        let app = Router::new()
-            .route("/ems", post(handler));
+        let app = Router::new().route("/ems", post(handler));
 
         let server = get_test_server(app).await;
 
@@ -458,28 +487,34 @@ mod test_ems {
 
 #[tokio::main]
 async fn main() {
-    let server: CliArgs = Figment::new()
-        .merge(Serialized::defaults(CliArgs::parse()))
+    let server: Config = Figment::new()
         .merge(FileAdapter::wrap(Env::prefixed("EMS_")))
+        .merge(Serialized::defaults(CliArgs::parse()))
         .extract()
         .unwrap();
 
-    // logging 
-    tracing_subscriber::fmt().with_max_level(server.verbose.log_level_filter().as_trace()).init();   
+    // logging
+    tracing_subscriber::fmt()
+        .with_max_level(server.verbose.log_level_filter().as_trace())
+        .init();
 
     info!("Hello, world! It's me, the external memory service");
     debug!("This is a debugging message.");
     info!("This is the server: {:?}", server);
 
-    db::migration::migrate(&server.db).await.expect("Migration failed.");
+    db::migration::migrate(&server.db)
+        .await
+        .expect("Migration failed.");
 
-    let db = Database::connect(&server.db).await.expect("Failed to connect to database.");
-    let state = EmsState {
-        db,
-    };
+    let db = Database::connect(&server.db)
+        .await
+        .expect("Failed to connect to database.");
+    let state = EmsState { db };
 
     let address: SocketAddr = server.bind.parse().expect("Unable to parse address");
-    let listener: TcpListener = TcpListener::bind(address).await.expect("Unable to bind to address");
+    let listener: TcpListener = TcpListener::bind(address)
+        .await
+        .expect("Unable to bind to address");
     let app = Router::new()
         .route("/ems", post(handler))
         .route("/vpn_tokens", post(vpn_uploader))
@@ -487,5 +522,7 @@ async fn main() {
         // .route("/vpn_tokens", get(getToken)) // TODO: see Axum syntax
         .with_state(state);
 
-    axum::serve(listener, app.into_make_service()).await.expect("Unable to make service");
+    axum::serve(listener, app.into_make_service())
+        .await
+        .expect("Unable to make service");
 }

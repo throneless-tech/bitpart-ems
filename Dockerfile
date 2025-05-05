@@ -6,7 +6,7 @@ FROM rust:latest AS builder
 RUN update-ca-certificates
 
 # Create appuser
-ENV USER=ems
+ENV USER=bitpart-ems
 ENV UID=10001
 
 RUN adduser \
@@ -38,9 +38,9 @@ COPY --from=builder /etc/group /etc/group
 WORKDIR /bitpart-ems
 
 # Copy our build
-COPY --from=builder /bitpart-ems/target/release/ems ./
+COPY --from=builder /bitpart-ems/target/release/bitpart-ems ./
 
 # Use an unprivileged user.
-USER ems:ems
+USER bitpart-ems:bitpart-ems
 
-CMD ["/bitpart-ems/ems"]
+CMD ["/bitpart-ems/bitpart-ems"]
