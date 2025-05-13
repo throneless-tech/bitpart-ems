@@ -32,6 +32,7 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 
 use tokio::net::TcpListener;
+
 use tracing::{debug, info};
 use tracing_log::AsTrace;
 
@@ -97,7 +98,7 @@ pub struct EsimUpload {
     provider: String,
     code: String,
     iccid: String,
-    smdp_addr: String,
+    smdp: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -175,6 +176,9 @@ pub async fn vpn_uploader(
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_tokens = vec![];
 
+    println!("Attempting to upload VPN tokens.");
+    println!("Body **** {:?}", body);
+
     for t in body.tokens.into_iter() {
         let entry = vpn_token::ActiveModel {
             id: ActiveValue::Set(uuid::Uuid::new_v4()),
@@ -204,6 +208,9 @@ pub async fn esim_uploader(
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_codes = vec![];
 
+    println!("Attempting to upload eSIM codes.");
+    println!("Body **** {:?}", body);
+    
     for c in body.codes.into_iter() {
         let entry = esim::ActiveModel {
             id: ActiveValue::Set(uuid::Uuid::new_v4()),
@@ -211,7 +218,7 @@ pub async fn esim_uploader(
             code: ActiveValue::Set(c.code),
             provider: ActiveValue::Set(c.provider),
             iccid: ActiveValue::Set(c.iccid),
-            smdp_addr: ActiveValue::Set(c.smdp_addr),
+            smdp_addr: ActiveValue::Set(c.smdp),
             used: ActiveValue::Set(false),
             ..Default::default()
         };
@@ -334,28 +341,28 @@ mod test_ems {
                     "provider": "eSIM provider",
                     "code": "activation code",
                     "iccid": "ICCID string",
-                    "smdp_addr": "smdp.address.com"
+                    "smdp": "smdp.address.com"
                  },
                  {
                     "bot_id": "Unique Bot Id",
                     "provider": "Ideal eSIM provider",
                     "code": "Activation code",
                     "iccid": "ICCID string",
-                    "smdp_addr": "smdp.address.com"
+                    "smdp": "smdp.address.com"
                  },
                  {
                     "bot_id": "Unique Bot Id",
                     "provider": "Super eSIM provider",
                     "code": "A different activation code",
                     "iccid": "ICCID string",
-                    "smdp_addr": "smdp.address.com"
+                    "smdp": "smdp.address.com"
                  },
                 {
                     "bot_id": "Unique Bot Id",
                     "provider": "Super eSIM provider",
                     "code": "A different activation code",
                     "iccid": "ICCID string",
-                    "smdp_addr": "smdp.address.com"
+                    "smdp": "smdp.address.com"
                 }
                 ]
             }))

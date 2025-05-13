@@ -9,7 +9,7 @@ use sea_orm::Database;
 
 #[cfg(test)]
 pub async fn get_test_server(app: Router<EmsState>) -> TestServer {
-    let db = Database::connect("postgres://ems:ems@localhost/ems").await.expect("Failed to connect to database.");
+    let db = Database::connect("postgres://ems:password@localhost:5430/bitpart-ems").await.expect("Failed to connect to database.");
 
     let state = EmsState {
         db
