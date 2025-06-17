@@ -30,6 +30,7 @@ use sea_orm::{
     QuerySelect,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use tokio::net::TcpListener;
 
@@ -240,6 +241,10 @@ async fn get_vpn(
     client: &EmsClient,
     db: &DatabaseConnection,
 ) -> Result<impl IntoResponse, anyhow::Error> {
+
+    println!("Printing client: {:?}", client);
+    println!("Printing quantity: {:?}", quantity);
+
     let tokens = VpnToken::find()
         .filter(vpn_token::Column::Used.eq(false))
         .filter(vpn_token::Column::BotId.eq(client.bot_id.to_owned()))
@@ -247,9 +252,15 @@ async fn get_vpn(
         .fetch_and_next()
         .await?;
 
+    println!("tokens: {:?}", tokens);
+
     // todo: need to update the returned results as Used.eq(true)
     // error handling: what to do when there's not enough tokens for the quantity they requested
-    Ok((StatusCode::OK, Json(tokens)))
+    let resp = json!({
+        "data": tokens
+    });
+
+    Ok((StatusCode::OK, Json(resp)))
 }
 
 async fn get_esim(
@@ -526,7 +537,6 @@ async fn main() {
         .route("/ems", post(handler))
         .route("/vpn_tokens", post(vpn_uploader))
         .route("/esim_codes", post(esim_uploader))
-        // .route("/vpn_tokens", get(getToken)) // TODO: see Axum syntax
         .with_state(state);
 
     axum::serve(listener, app.into_make_service())
