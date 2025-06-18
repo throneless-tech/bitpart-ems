@@ -18,10 +18,7 @@ pub async fn get_test_server(app: Router<EmsState>) -> TestServer {
     let router = app.with_state(state);
     
     TestServer::builder()
-        // Preserve cookies across requests
-        // for the session cookie to work.
         .save_cookies()
-        //.expect_success_by_default()
         .mock_transport()
         .build(router)
         .unwrap()
