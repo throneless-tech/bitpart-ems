@@ -154,8 +154,9 @@ async fn handler(
     State(state): State<EmsState>,
     Json(body): Json<EmsBody>,
 ) -> Result<Response<Body>, EmsError> {
-    println!("Body: {:?}", body);
-    println!("State.db: {:?}", state.db);
+    
+    debug!("Handling request body.");
+
     match body.data {
         EmsData::AddSelfToList => Ok(add_self_to_list(&body.client, &state.db)
             .await?
@@ -177,8 +178,7 @@ pub async fn vpn_uploader(
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_tokens = vec![];
 
-    println!("Attempting to upload VPN tokens.");
-    println!("Body **** {:?}", body);
+    debug!("Attempting to upload VPN tokens.");
 
     for t in body.tokens.into_iter() {
         let entry = vpn_token::ActiveModel {
@@ -209,8 +209,7 @@ pub async fn esim_uploader(
 ) -> Result<impl IntoResponse, EmsError> {
     let mut new_codes = vec![];
 
-    println!("Attempting to upload eSIM codes.");
-    println!("Body **** {:?}", body);
+    debug!("Attempting to upload eSIM codes.");
     
     for c in body.codes.into_iter() {
         let entry = esim::ActiveModel {
@@ -242,8 +241,7 @@ async fn get_vpn(
     db: &DatabaseConnection,
 ) -> Result<impl IntoResponse, anyhow::Error> {
 
-    println!("Printing client: {:?}", client);
-    println!("Printing quantity: {:?}", quantity);
+    debug!("Processing request for VPN tokens.");
 
     let tokens = VpnToken::find()
         .filter(vpn_token::Column::Used.eq(false))
@@ -252,10 +250,16 @@ async fn get_vpn(
         .fetch_and_next()
         .await?;
 
-    println!("tokens: {:?}", tokens);
+    debug!("Tokens: {:?}", tokens);
 
-    // todo: need to update the returned results as Used.eq(true)
-    // error handling: what to do when there's not enough tokens for the quantity they requested
+    if let Some(ref tkns) = tokens {
+        for token in tkns.iter() {
+            let mut update: vpn_token::ActiveModel = token.clone().into();
+            update.used = Set(true);
+            update.update(db).await?;
+        };
+    };
+    // Todo: Error handling: what to do when there's not enough tokens for the quantity they requested
     let resp = json!({
         "data": tokens
     });
@@ -268,6 +272,9 @@ async fn get_esim(
     client: &EmsClient,
     db: &DatabaseConnection,
 ) -> Result<Response, anyhow::Error> {
+
+    debug!("Processing request for eSim codes.");
+
     let esim = Esim::find()
         .filter(esim::Column::Used.eq(false))
         .filter(esim::Column::BotId.eq(client.bot_id.to_owned()))
@@ -289,6 +296,9 @@ async fn get_providers(
     client: &EmsClient,
     db: &DatabaseConnection,
 ) -> Result<impl IntoResponse, anyhow::Error> {
+
+    debug!("Processing request for eSim providers.");
+
     let providers: Vec<String> = Esim::find()
         .filter(esim::Column::BotId.eq(client.bot_id.to_owned()))
         .select_only()
@@ -323,6 +333,45 @@ async fn add_self_to_list(
     println!("Entry: {:?}", entry);
 
     Ok((StatusCode::OK, Json(entry)))
+}
+
+#[tokio::main]
+async fn main() {
+    let server: Config = Figment::new()
+        .merge(FileAdapter::wrap(Env::prefixed("EMS_")))
+        .merge(Serialized::defaults(CliArgs::parse()))
+        .extract()
+        .unwrap();
+
+    // logging
+    tracing_subscriber::fmt()
+        .with_max_level(server.verbose.log_level_filter().as_trace())
+        .init();
+
+    info!("Hello, world! It's me, the external memory service");
+
+    db::migration::migrate(&server.db)
+        .await
+        .expect("Migration failed.");
+
+    let db = Database::connect(&server.db)
+        .await
+        .expect("Failed to connect to database.");
+    let state = EmsState { db };
+
+    let address: SocketAddr = server.bind.parse().expect("Unable to parse address");
+    let listener: TcpListener = TcpListener::bind(address)
+        .await
+        .expect("Unable to bind to address");
+    let app = Router::new()
+        .route("/ems", post(handler))
+        .route("/vpn_tokens", post(vpn_uploader))
+        .route("/esim_codes", post(esim_uploader))
+        .with_state(state);
+
+    axum::serve(listener, app.into_make_service())
+        .await
+        .expect("Unable to make service");
 }
 
 #[cfg(test)]
@@ -407,7 +456,6 @@ mod test_ems {
             }))
             .await;
 
-        // println!("RESPONSE IN GETPROVIDERS **** {:?}", response);
         response.assert_status_ok();
     }
 
@@ -436,7 +484,6 @@ mod test_ems {
             .await;
 
         response.assert_status_ok();
-        // println!("GET eSIM RESPONSE *** {:?}", response);
         let esim_res: esim::Model = response.json();
         assert_eq!(esim_res.provider, "Super eSIM provider");
     }
@@ -498,48 +545,6 @@ mod test_ems {
             }))
             .await;
 
-        // println!("RESPONSE IN GET VPNS**** {:?}", response);
         response.assert_status_ok();
     }
-}
-
-#[tokio::main]
-async fn main() {
-    let server: Config = Figment::new()
-        .merge(FileAdapter::wrap(Env::prefixed("EMS_")))
-        .merge(Serialized::defaults(CliArgs::parse()))
-        .extract()
-        .unwrap();
-
-    // logging
-    tracing_subscriber::fmt()
-        .with_max_level(server.verbose.log_level_filter().as_trace())
-        .init();
-
-    info!("Hello, world! It's me, the external memory service");
-    debug!("This is a debugging message.");
-    info!("This is the server: {:?}", server);
-
-    db::migration::migrate(&server.db)
-        .await
-        .expect("Migration failed.");
-
-    let db = Database::connect(&server.db)
-        .await
-        .expect("Failed to connect to database.");
-    let state = EmsState { db };
-
-    let address: SocketAddr = server.bind.parse().expect("Unable to parse address");
-    let listener: TcpListener = TcpListener::bind(address)
-        .await
-        .expect("Unable to bind to address");
-    let app = Router::new()
-        .route("/ems", post(handler))
-        .route("/vpn_tokens", post(vpn_uploader))
-        .route("/esim_codes", post(esim_uploader))
-        .with_state(state);
-
-    axum::serve(listener, app.into_make_service())
-        .await
-        .expect("Unable to make service");
 }
