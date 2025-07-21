@@ -198,6 +198,8 @@ pub async fn vpn_uploader(
         VpnToken::insert_many(new_tokens).exec(&state.db).await?;
     }
 
+    // error handling if uploads fail
+
     let res = UploadedRes { uploaded: count };
 
     Ok((StatusCode::CREATED, Json(res)))
@@ -286,7 +288,10 @@ async fn get_esim(
         let mut update: esim::ActiveModel = esim.into();
         update.used = Set(true);
         let update = update.update(db).await?;
-        Ok((StatusCode::OK, Json(update)).into_response())
+        let resp = json!({
+            "data": update
+        });
+        Ok((StatusCode::OK, Json(resp)).into_response())
     } else {
         Ok((StatusCode::NOT_FOUND, ()).into_response())
     }
@@ -308,7 +313,11 @@ async fn get_providers(
         .all(db)
         .await?;
 
-    Ok((StatusCode::OK, Json(providers)))
+    let resp = json!({
+        "data": providers
+    });
+
+    Ok((StatusCode::OK, Json(resp)))
 }
 
 async fn add_self_to_list(
